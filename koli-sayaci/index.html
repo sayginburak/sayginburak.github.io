@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koli sayacı</title>
+<style>
+* { box-sizing: border-box }
+:root { color-scheme: light; font-family: Inter, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; color: #192b25; background: #f7f6f1 }
+body { margin: 0 }
+main { width: min(100%, 540px); margin: 0 auto; padding: 32px 20px }
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 22px }
+.mark { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; background: #f1e0c2; color: #60452b }
+h1, h2, p, dl, dd { margin: 0 }
+h1 { font-size: 28px; letter-spacing: -1px }
+header p, .hint { font-size: 14px; color: #545e56; line-height: 1.45 }
+header p { margin-top: 2px }
+.summary { padding: 20px; border-radius: 17px; color: #fff; background: #1f4036 }
+dl { display: grid; grid-template-columns: 1fr 1fr }
+dl div + div { border-inline-start: 1px solid #537064; padding-inline-start: 18px }
+dt { font-size: 14px; color: #e0ece3 }
+dd { font-size: 44px; letter-spacing: -2px; font-weight: 650; line-height: 1.15 }
+.estimate { margin-top: 15px; padding-top: 12px; border-top: 1px solid #537064; font-size: 13px; color: #deeadf }
+h2 { margin-top: 25px; font-size: 21px; letter-spacing: -.6px }
+.hint { margin: 5px 0 13px }
+.rows { display: grid; gap: 8px }
+article { background: #fffefa; border: 1px solid #dadcd3; border-radius: 13px; display: flex; align-items: center; gap: 10px; padding: 13px 14px }
+article b { font-size: 22px; letter-spacing: -.6px }
+article small { font-size: 15px; font-weight: 500 }
+article p { color: #566158; font-size: 13px; margin-top: 4px }
+button { font: inherit; font-weight: 600; color: inherit }
+.add { border: 0; border-radius: 10px; background: #f6c363; min-width: 83px; height: 51px; font-size: 25px; margin-left: auto }
+.actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 18px; flex-wrap: wrap }
+.actions button { min-height: 45px; padding: 8px 0; font-size: 14px; border: 0; background: transparent }
+.actions .finish { padding: 8px 12px; border: 1px solid #9ca79d; border-radius: 9px }
+svg { display: block }
+
+button { cursor: pointer; touch-action: manipulation }
+button:disabled { opacity: .5; cursor: default }
+button:focus-visible { outline: 3px solid #1b6750; outline-offset: 3px }
+.add:active:enabled { background: #e4a53b }
+[hidden] { display: none }
+.remaining { margin-left: auto; white-space: nowrap; font-weight: 700 }
+#problem { padding: 10px; background: #fff0d8; border-radius: 8px }
+</style>
+</head>
+<body>
+<main>
+<header>
+<span class="mark" aria-hidden="true">
+<svg width="29" height="29" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><path d="m3 9 13-6 13 6v14l-13 6-13-6z"/><path d="m3 9 13 6 13-6M16 15v14M9.5 6l13 6v6"/></svg>
+</span>
+<div><h1>Koli sayacı</h1><p>Toplam 567 koli</p></div>
+</header>
+<section class="summary" aria-label="Yerleştirme özeti">
+<dl aria-live="polite" aria-atomic="true"><div><dt>Dükkâna giren</dt><dd id="inside">0</dd></div><div><dt>Kalan koli</dt><dd id="outside">567</dd></div></dl>
+<p class="estimate">Dükkâna tahminen 400 koli sığar.</p>
+</section>
+<h2 id="heading">Koli ekle</h2>
+<p class="hint" id="hint">Dükkâna giren kolinin boyunu seç.</p>
+<noscript>Sayım yapabilmek için tarayıcında JavaScript’i aç.</noscript>
+<p id="problem" role="alert" hidden></p>
+<div class="rows"></div>
+<div class="actions">
+<button id="undo" type="button" disabled>↶ Son girişi geri al</button>
+<button id="finish" class="finish" type="button">Yerleştirmeyi bitir</button>
+</div>
+<template id="row">
+<article>
+<div><b><span class="size"></span> <small>mm</small></b><p class="detail"></p></div>
+<button type="button" class="add">+1</button>
+<span class="remaining" hidden></span>
+</article>
+</template>
+</main>
+<script>
+'use strict';
+const stock = new Map([[240, 167], [290, 200], [330, 200]]);
+const total = [...stock.values()].reduce((sum, amount) => sum + amount, 0);
+const key = 'koli-sayaci:2026-11:v1';
+const rows = new Map();
+const undo = document.querySelector('#undo');
+const finish = document.querySelector('#finish');
+const problem = document.querySelector('#problem');
+
+function counts(entries) {
+  const result = new Map([...stock.keys()].map(size => [size, 0]));
+  for (const size of entries) {
+    const count = result.get(size) + 1;
+    if (!stock.has(size) || count > stock.get(size)) throw new Error('Geçersiz koli kaydı');
+    result.set(size, count);
+  }
+  return result;
+}
+
+function read() {
+  const raw = localStorage.getItem(key);
+  if (raw === null) return { entries: [], finished: false };
+  const saved = JSON.parse(raw);
+  if (!saved || !Array.isArray(saved.entries) || saved.entries.length > total ||
+      typeof saved.finished !== 'boolean') throw new Error('Geçersiz sayım');
+  counts(saved.entries);
+  return saved;
+}
+
+function render(state) {
+  const stored = counts(state.entries);
+  document.querySelector('#inside').textContent = state.entries.length;
+  document.querySelector('#outside').textContent = total - state.entries.length;
+  document.querySelector('#heading').textContent = state.finished ? 'Merve ablanın evine gidecekler' : 'Koli ekle';
+  document.querySelector('#hint').textContent = state.finished ? 'Her boydan ayrılacak koli sayısı' : 'Dükkâna giren kolinin boyunu seç.';
+  for (const [size, row] of rows) {
+    const limit = stock.get(size);
+    const count = stored.get(size);
+    row.querySelector('.detail').textContent = 'Dükkânda ' + count + ' / ' + limit + ' koli';
+    const add = row.querySelector('.add');
+    add.disabled = state.finished || count === limit;
+    add.hidden = state.finished;
+    const remaining = row.querySelector('.remaining');
+    remaining.hidden = !state.finished;
+    remaining.textContent = (limit - count) + ' koli';
+  }
+  undo.disabled = !state.entries.length || state.finished;
+  undo.hidden = state.finished;
+  finish.disabled = false;
+  finish.dataset.action = state.finished ? 'resume' : 'finish';
+  finish.textContent = state.finished ? 'Sayıma devam et' : 'Yerleştirmeyi bitir';
+  problem.hidden = true;
+}
+
+function storageError() {
+  problem.textContent = 'Sayım kaydına erişilemedi. Tarayıcının site verilerine izin verdiğini kontrol edip sayfayı yenile.';
+  problem.hidden = false;
+  document.querySelectorAll('main button').forEach(button => { button.disabled = true; });
+}
+
+function refresh() {
+  try { render(read()); } catch { storageError(); }
+}
+
+async function change(action, size) {
+  function save() {
+    const state = read();
+    if (action === 'resume') state.finished = false;
+    else if (!state.finished) {
+      if (action === 'finish') state.finished = true;
+      if (action === 'undo') state.entries.pop();
+      if (action === 'add' && counts(state.entries).get(size) < stock.get(size)) state.entries.push(size);
+    }
+    localStorage.setItem(key, JSON.stringify(state));
+    render(state);
+  }
+  try {
+    if (navigator.locks) await navigator.locks.request(key, save);
+    else save();
+  } catch { storageError(); }
+}
+
+for (const size of stock.keys()) {
+  const row = document.querySelector('#row').content.firstElementChild.cloneNode(true);
+  row.querySelector('.size').textContent = size;
+  const button = row.querySelector('.add');
+  button.setAttribute('aria-label', size + ' mm koli ekle');
+  button.addEventListener('click', () => change('add', size));
+  rows.set(size, row);
+  document.querySelector('.rows').append(row);
+}
+undo.addEventListener('click', () => change('undo'));
+finish.addEventListener('click', () => change(finish.dataset.action));
+window.addEventListener('storage', event => {
+  if (event.key === key || event.key === null) refresh();
+});
+window.addEventListener('pageshow', refresh);
+refresh();
+</script>
+</body>
+</html>
